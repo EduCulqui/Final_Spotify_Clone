@@ -39,20 +39,24 @@ class SpotifyClon : ComponentActivity() {
 }
 
 private enum class Screen {
-    Login, Register, Home, Album, Buscar, Config, Perfil, Biblioteca, Playlist, BuscarUsuarios, PlaylistsUsuario, ListaSeguidores, ListaSiguiendo, NowPlaying
+    Login, Register, Home, Album, Buscar, Config, Perfil, Biblioteca,
+    Playlist, BuscarUsuarios, ListaSeguidores, ListaSiguiendo,
+    NowPlaying, EditarUsuario
 }
 
 @Composable
 private fun SpotifyCloneApp(isLoggedIn: Boolean) {
     val context = LocalContext.current
 
-    // Inicializa y libera el reproductor con el ciclo de vida de la app
+    // Inicializar reproductor
     LaunchedEffect(Unit) { AudioPlayerManager.initPlayer(context) }
     DisposableEffect(Unit) { onDispose { AudioPlayerManager.release() } }
 
-    var current by rememberSaveable { mutableStateOf(if (isLoggedIn) Screen.Home else Screen.Login) }
+    var current by rememberSaveable {
+        mutableStateOf(if (isLoggedIn) Screen.Home else Screen.Login)
+    }
 
-    // Estados para manejar la navegación y los datos
+    // Estados
     var selectedAlbumId by rememberSaveable { mutableStateOf("") }
     var selectedAlbumName by rememberSaveable { mutableStateOf("") }
     val selectedPlaylistId = remember { mutableStateOf("") }
@@ -68,24 +72,22 @@ private fun SpotifyCloneApp(isLoggedIn: Boolean) {
     val albumVm: AlbumViewModel = viewModel()
     val userViewModel: UserViewModel = viewModel(factory = UserViewModelFactory(UserRepository()))
 
-    //Mini player
+    // MiniPlayer
     val currentTitle by AudioPlayerManager.currentTitle.collectAsState()
     val currentArtist by AudioPlayerManager.currentArtistName.collectAsState()
     val currentImage by AudioPlayerManager.currentImageUrl.collectAsState()
     val isPlaying by AudioPlayerManager.isPlaying.collectAsState()
 
-    // Carga de datos inicial del usuario
+    // Cargar datos iniciales
     LaunchedEffect(Unit) {
-        val miId = FirebaseAuth.getInstance().currentUser?.uid
-        if (miId != null) {
-            userViewModel.cargarUsuarioActual(miId)
+        FirebaseAuth.getInstance().currentUser?.uid?.let {
+            userViewModel.cargarUsuarioActual(it)
         }
         albumVm.seedData()
     }
 
     Scaffold(
         bottomBar = {
-            // La barra inferior solo se muestra si NO estamos en NowPlayingScreen
             if (current != Screen.NowPlaying) {
                 Column {
                     MiniPlayer(
@@ -96,101 +98,137 @@ private fun SpotifyCloneApp(isLoggedIn: Boolean) {
                         onPlayPause = { AudioPlayerManager.playPause() },
                         onPlayerClick = { current = Screen.NowPlaying }
                     )
-                    if (current in listOf(Screen.Home, Screen.Buscar, Screen.Biblioteca)) {
-                        BottomNavigationBar(current = current, onNavigate = { current = it })
-                    }
+                    BottomNavigationBar(current = current, onNavigate = { pantalla ->
+                        current = pantalla
+                    })
+
                 }
             }
         }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
+
             when (current) {
-                Screen.Login -> LoginScreen(onLogin = { current = Screen.Home }, onGoRegister = { current = Screen.Register })
-                Screen.Register -> RegisterScreen(onRegistered = { current = Screen.Login },
-                    onLogin = { current = Screen.Login } )
 
-                Screen.Home -> HomeScreen(
-                    onAlbumClick = { id, name -> selectedAlbumId = id; selectedAlbumName = name; current = Screen.Album },
-                    onConfigClick = { current = Screen.Config },
-                    onPerfilClick = {
-                        selectedProfileUserId = null
-                        mainScreenOrigin = Screen.Home
-                        profileOrigin = Screen.Home
-                        current = Screen.Perfil
-                    }
-                )
+                Screen.Login ->
+                    LoginScreen(
+                        onLogin = { current = Screen.Home },
+                        onGoRegister = { current = Screen.Register }
+                    )
 
-                Screen.Album -> AlbumScreen(albumId = selectedAlbumId, albumName = selectedAlbumName, onBack = { current = Screen.Home })
-                Screen.Buscar -> BuscarScreen(onBack = { current = Screen.Home })
+                Screen.Register ->
+                    RegisterScreen(
+                        onRegistered = { current = Screen.Login },
+                        onLogin = { current = Screen.Login }
+                    )
 
-                Screen.Config -> ConfigScreen(
-                    onBack = { current = Screen.Home },
-                    onLogout = { current = Screen.Login },
-                    onGoPerfil = {
-                        selectedProfileUserId = null
-                        mainScreenOrigin = Screen.Config
-                        profileOrigin = Screen.Config
-                        current = Screen.Perfil
-                    }
-                )
+                Screen.Home ->
+                    HomeScreen(
+                        onAlbumClick = { id, name ->
+                            selectedAlbumId = id
+                            selectedAlbumName = name
+                            current = Screen.Album
+                        },
+                        onConfigClick = { current = Screen.Config },
+                        onPerfilClick = {
+                            selectedProfileUserId = null
+                            mainScreenOrigin = Screen.Home
+                            profileOrigin = Screen.Home
+                            current = Screen.Perfil
+                        }
+                    )
 
-                Screen.Perfil -> PerfilScreen(
-                    profileUserId = selectedProfileUserId,
-                    onBack = {
-                        selectedProfileUserId = null
-                        current = profileOrigin
-                    },
-                    onBuscarUsuarios = { current = Screen.BuscarUsuarios },
-                    onVerSeguidores = { userIds ->
-                        userIdsForListScreen = userIds
-                        current = Screen.ListaSeguidores
-                    },
-                    onVerSiguiendo = { userIds ->
-                        userIdsForListScreen = userIds
-                        current = Screen.ListaSiguiendo
-                    },
-                    onAbrirPlaylist = { playlistId, nombre, ownerId ->
-                        selectedPlaylistId.value = playlistId
-                        selectedPlaylistName.value = nombre
-                        selectedPlaylistOwnerId.value = ownerId
-                        playlistOrigin = Screen.Perfil
-                        current = Screen.Playlist
-                    }
-                )
+                Screen.Album ->
+                    AlbumScreen(
+                        albumId = selectedAlbumId,
+                        albumName = selectedAlbumName,
+                        onBack = { current = Screen.Home }
+                    )
 
-                Screen.Biblioteca -> LibraryScreen(
-                    onBack = { current = Screen.Home },
-                    onOpenPlaylist = { playlistId, ownerId, name ->
-                        selectedPlaylistId.value = playlistId
-                        selectedPlaylistOwnerId.value = ownerId
-                        selectedPlaylistName.value = name
-                        playlistOrigin = Screen.Biblioteca
-                        current = Screen.Playlist
-                    }
-                )
+                Screen.Buscar ->
+                    BuscarScreen(onBack = { current = Screen.Home })
 
-                Screen.BuscarUsuarios -> BuscarUsuariosScreen(
-                    miId = FirebaseAuth.getInstance().currentUser?.uid ?: "",
-                    onBack = {
-                        selectedProfileUserId = null
-                        profileOrigin = mainScreenOrigin
-                        current = Screen.Perfil
-                    },
-                    onUsuarioClick = { userId ->
-                        selectedProfileUserId = userId
-                        profileOrigin = Screen.BuscarUsuarios
-                        current = Screen.Perfil
-                    }
-                )
+                Screen.Config ->
+                    ConfigScreen(
+                        onBack = { current = Screen.Home },
+                        onLogout = { current = Screen.Login },
+                        onGoPerfil = {
+                            selectedProfileUserId = null
+                            mainScreenOrigin = Screen.Config
+                            profileOrigin = Screen.Config
+                            current = Screen.Perfil
+                        }
+                    )
 
-                Screen.Playlist -> PlaylistScreen(
-                    uid = selectedPlaylistOwnerId.value.ifEmpty { FirebaseAuth.getInstance().currentUser?.uid ?: "" },
-                    playlistId = selectedPlaylistId.value,
-                    name = selectedPlaylistName.value,
-                    onBack = { current = playlistOrigin }
-                )
+                Screen.Perfil ->
+                    PerfilScreen(
+                        profileUserId = selectedProfileUserId,
+                        onBack = {
+                            selectedProfileUserId = null
+                            current = profileOrigin
+                        },
+                        onBuscarUsuarios = { current = Screen.BuscarUsuarios },
+                        onVerSeguidores = { userIds ->
+                            userIdsForListScreen = userIds
+                            current = Screen.ListaSeguidores
+                        },
+                        onVerSiguiendo = { userIds ->
+                            userIdsForListScreen = userIds
+                            current = Screen.ListaSiguiendo
+                        },
+                        onAbrirPlaylist = { playlistId, nombre, ownerId ->
+                            selectedPlaylistId.value = playlistId
+                            selectedPlaylistName.value = nombre
+                            selectedPlaylistOwnerId.value = ownerId
+                            playlistOrigin = Screen.Perfil
+                            current = Screen.Playlist
+                        },
+                        onEditarUsuario = {
+                            current = Screen.EditarUsuario
+                        }
+                    )
 
-                Screen.ListaSeguidores, Screen.ListaSiguiendo -> {
+                Screen.Biblioteca ->
+                    LibraryScreen(
+                        onBack = { current = Screen.Home },
+                        onOpenPlaylist = { playlistId, ownerId, name ->
+                            selectedPlaylistId.value = playlistId
+                            selectedPlaylistOwnerId.value = ownerId
+                            selectedPlaylistName.value = name
+                            playlistOrigin = Screen.Biblioteca
+                            current = Screen.Playlist
+                        }
+                    )
+
+                Screen.BuscarUsuarios ->
+                    BuscarUsuariosScreen(
+                        miId = FirebaseAuth.getInstance().currentUser?.uid ?: "",
+                        onBack = {
+                            selectedProfileUserId = null
+                            profileOrigin = mainScreenOrigin
+                            current = Screen.Perfil
+                        },
+                        onUsuarioClick = { userId ->
+                            selectedProfileUserId = userId
+                            profileOrigin = Screen.BuscarUsuarios
+                            current = Screen.Perfil
+                        },
+                        onEditarPerfil = {
+                            current = Screen.EditarUsuario
+                        }
+                    )
+
+                Screen.Playlist ->
+                    PlaylistScreen(
+                        uid = selectedPlaylistOwnerId.value.ifEmpty {
+                            FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                        },
+                        playlistId = selectedPlaylistId.value,
+                        name = selectedPlaylistName.value,
+                        onBack = { current = playlistOrigin }
+                    )
+
+                Screen.ListaSeguidores, Screen.ListaSiguiendo ->
                     ListaUsuariosScreen(
                         userIds = userIdsForListScreen,
                         titulo = if (current == Screen.ListaSeguidores) "Seguidores" else "Siguiendo",
@@ -202,20 +240,28 @@ private fun SpotifyCloneApp(isLoggedIn: Boolean) {
                             selectedProfileUserId = userId
                             profileOrigin = current
                             current = Screen.Perfil
-                        },
-                        viewModel = userViewModel
+                        }
                     )
-                }
 
-                Screen.NowPlaying -> NowPlayingScreen(
-                    onBack = { current = playlistOrigin },
-                    onCloseApp = {
-                        AudioPlayerManager.stop()
-                        current = Screen.Home
-                    }
-                )
+                Screen.NowPlaying ->
+                    NowPlayingScreen(
+                        onBack = { current = playlistOrigin },
+                        onCloseApp = {
+                            AudioPlayerManager.stop()
+                            current = Screen.Home
+                        }
+                    )
 
-                else -> { Text("Pantalla no implementada") }
+                Screen.EditarUsuario ->
+                    EditarUsuarioScreen(
+                        userViewModel = userViewModel,
+                        onBack = { current = Screen.Perfil },
+                        onEditarUsuario = {
+                            current = Screen.Perfil
+                        }
+                    )
+
+                else -> Text("Pantalla no implementada")
             }
         }
     }

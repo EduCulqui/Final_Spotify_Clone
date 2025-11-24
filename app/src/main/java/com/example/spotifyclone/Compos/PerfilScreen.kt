@@ -44,6 +44,7 @@ fun PerfilScreen(
     onVerSeguidores: (List<String>) -> Unit,
     onVerSiguiendo: (List<String>) -> Unit,
     onAbrirPlaylist: (playlistId: String, playlistNombre: String, ownerId: String) -> Unit,
+    onEditarUsuario: () -> Unit,
     viewModel: UserViewModel = viewModel()
 ) {
     val ctx = LocalContext.current
@@ -303,6 +304,9 @@ fun PerfilScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("Buscar otros usuarios")
                         }
+
+
+
                     } else {
                         val yoSigoAesteUsuario = miUsuario?.siguiendo?.contains(profileUserId) == true
                         Button(
@@ -315,6 +319,15 @@ fun PerfilScreen(
                         ) {
                             Text(if (yoSigoAesteUsuario) "Dejar de seguir" else "Seguir")
                         }
+                    }
+                    Button(
+                        onClick = onEditarUsuario,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954))
+                    ) {
+                        Icon(Icons.Default.Edit, "Editar usuario")
+                        Spacer(Modifier.width(8.dp))
+                        Text("Editar usuario")
                     }
                 }
             }

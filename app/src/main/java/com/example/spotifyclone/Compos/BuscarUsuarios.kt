@@ -26,6 +26,7 @@ fun BuscarUsuariosScreen(
     miId: String,
     onBack: () -> Unit,
     onUsuarioClick: (String) -> Unit,
+    onEditarPerfil: () -> Unit,
     viewModel: UserViewModel = viewModel()
 ) {
     var query by remember { mutableStateOf("") }

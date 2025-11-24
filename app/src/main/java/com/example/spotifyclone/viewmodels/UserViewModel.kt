@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.spotifyclone.entities.Usuario
 import com.example.spotifyclone.repository.UserRepository
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -222,6 +223,68 @@ class UserViewModel(private val repository: UserRepository) : ViewModel() {
         bitmap.compress(Bitmap.CompressFormat.JPEG, quality, outputStream) // reduce calidad
         val bytes = outputStream.toByteArray()
         return Base64.encodeToString(bytes, Base64.DEFAULT)
+    }
+
+    fun editarUsuario(
+        id: String,
+        nombre: String,
+        apellido: String,
+        email: String,
+        password: String?,
+        fotoBase64: String?
+    ) {
+        viewModelScope.launch {
+            try {
+                _cargando.value = true
+
+                val db = FirebaseFirestore.getInstance()
+                val userRef = db.collection("usuarios").document(id)
+
+                // --- 1. MAPA DE CAMPOS A ACTUALIZAR ---
+                val data = mutableMapOf<String, Any>(
+                    "nombre" to nombre,
+                    "apellido" to apellido,
+                    "email" to email
+                )
+
+                fotoBase64?.let { data["fotoPerfil"] = it }
+
+                // --- 2. Actualizar Firestore ---
+                userRef.update(data).await()
+
+                val auth = FirebaseAuth.getInstance()
+                val authUser = auth.currentUser
+
+                // --- 3. Actualizar email en FirebaseAuth ---
+                if (authUser != null && email.isNotBlank() && authUser.email != email) {
+                    try {
+                        authUser.updateEmail(email).await()
+                    } catch (e: Exception) {
+                        // Error típico: requiere reautenticación
+                        _error.value = "Para cambiar el correo debes iniciar sesión nuevamente."
+                    }
+                }
+
+                // --- 4. Actualizar contraseña en FirebaseAuth ---
+                if (authUser != null && !password.isNullOrBlank()) {
+                    try {
+                        authUser.updatePassword(password).await()
+                    } catch (e: Exception) {
+                        _error.value = "Para cambiar la contraseña debes iniciar sesión nuevamente."
+                    }
+                }
+
+                // --- 5. Recargar datos del usuario ---
+                cargarUsuarioActual(id)
+
+                _error.value = null
+
+            } catch (e: Exception) {
+                _error.value = "Error al editar usuario: ${e.message}"
+            } finally {
+                _cargando.value = false
+            }
+        }
     }
 
 }
